@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SUPER MARIO</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #111;
+      color: #fff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* Верхняя панель HUD */
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: #1b1e2b;
+      border-bottom: 2px solid #2f354a;
+      font-weight: 700;
+      font-size: 14px;
+      z-index: 10;
+    }
+
+    .hud-group {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .stat span {
+      color: #ffd43b;
+    }
+
+    .lang-btn, .sound-btn {
+      background: #2f354a;
+      color: #fff;
+      border: 1px solid #4c5675;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* Игровое поле */
+    .game-wrapper {
+      position: relative;
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #5c94fc;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Экран победы / проигрыша */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .overlay h1 {
+      font-size: 32px;
+      margin-bottom: 10px;
+      color: #ffd43b;
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .overlay p {
+      font-size: 16px;
+      margin-bottom: 20px;
+      color: #e2e8f0;
+    }
+
+    .btn-primary {
+      background: #e52521;
+      color: #fff;
+      border: 3px solid #fff;
+      border-radius: 12px;
+      padding: 12px 28px;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #8a0f0c;
+    }
+
+    .btn-primary:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #8a0f0c;
+    }
+
+    /* Мобильное управление */
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px 18px;
+      background: #1b1e2b;
+      border-top: 2px solid #2f354a;
+      z-index: 10;
+    }
+
+    .dpad {
+      display: flex;
+      gap: 14px;
+    }
+
+    .ctrl-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      color: #fff;
+      font-size: 26px;
+      font-weight: 900;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .ctrl-btn.pressed {
+      background: rgba(255, 212, 59, 0.4);
+      border-color: #ffd43b;
+      transform: scale(0.94);
+    }
+
+    .jump-btn {
+      width: 78px;
+      height: 78px;
+      background: rgba(229, 37, 33, 0.75);
+      border-color: #ff8785;
+      font-size: 16px;
+    }
+
+    .jump-btn.pressed {
+      background: #e52521;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div class="hud-group">
+      <div class="stat"><span id="lbl-coins">МОНЕТЫ</span>: <span id="val-coins">0</span></div>
+      <div class="stat"><span id="lbl-score">ОЧКИ</span>: <span id="val-score">0</span></div>
+      <div class="stat">❤️ <span id="val-lives">3</span></div>
+    </div>
+    <div class="hud-group">
+      <button class="sound-btn" id="btn-sound">🔊</button>
+      <button class="lang-btn" id="btn-lang">RU / EN</button>
+    </div>
+  </div>
+
+  <div class="game-wrapper">
+    <canvas id="game"></canvas>
+
+    <div class="overlay" id="overlay">
+      <h1 id="ov-title">SUPER MARIO</h1>
+      <p id="ov-desc">Доберись до замка, собирай монеты и прыгай на врагов!</p>
+      <button class="btn-primary" id="btn-restart">ИГРАТЬ</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="dpad">
+      <div class="ctrl-btn" id="btn-left">◀</div>
+      <div class="ctrl-btn" id="btn-right">▶</div>
+    </div>
+    <div class="ctrl-btn jump-btn" id="btn-jump">JUMP</div>
+  </div>
+
+  <script>
+    // --- ЛОКАЛИЗАЦИЯ (название игры и COIN не переводим) ---
+    const I18N = {
+      ru: {
+        coins: 'COIN',
+        score: 'ОЧКИ',
+        startTitle: 'SUPER MARIO',
+        startDesc: 'Доберись до замка, собирай COIN и прыгай на врагов!',
+        startBtn: 'ИГРАТЬ',
+        winTitle: 'УРОВЕНЬ ПРОЙДЕН!',
+        winDesc: 'Отличная работа! Итоговый счёт: ',
+        loseTitle: 'ИГРА ОКОНЧЕНА',
+        loseDesc: 'Попробуй ещё раз! Счёт: ',
+        againBtn: 'ЗАНОВО'
+      },
+      en: {
+        coins: 'COIN',
+        score: 'SCORE',
+        startTitle: 'SUPER MARIO',
+        startDesc: 'Reach the castle, collect COIN and stomp enemies!',
+        startBtn: 'PLAY',
+        winTitle: 'LEVEL CLEAR!',
+        winDesc: 'Awesome job! Final score: ',
+        loseTitle: 'GAME OVER',
+        loseDesc: 'Try again! Score: ',
+        againBtn: 'RETRY'
+      }
+    };
+
+    let lang = 'ru';
+    let overlayState = 'start';
+
+    function updateTexts() {
+      const t = I18N[lang];
+      document.getElementById('lbl-coins').textContent = t.coins;
+      document.getElementById('lbl-score').textContent = t.score;
+
+      if (overlayState === 'start') {
+        document.getElementById('ov-title').textContent = t.startTitle;
+        document.getElementById('ov-desc').textContent = t.startDesc;
+        document.getElementById('btn-restart').textContent = t.startBtn;
+      } else if (overlayState === 'win') {
+        document.getElementById('ov-title').textContent = t.winTitle;
+        document.getElementById('ov-desc').textContent = t.winDesc + score;
+        document.getElementById('btn-restart').textContent = t.againBtn;
+      } else if (overlayState === 'lose') {
+        document.getElementById('ov-title').textContent = t.loseTitle;
+        document.getElementById('ov-desc').textContent = t.loseDesc + score;
+        document.getElementById('btn-restart').textContent = t.againBtn;
+      }
+    }
+
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      lang = lang === 'ru' ? 'en' : 'ru';
+      updateTexts();
+    });
+
+    // --- РЕТРО ЗВУКИ (Web Audio API) ---
+    let soundOn = true;
+    let audioCtx = null;
+
+    function playTone(freq, type, duration, slideTo = null) {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const SFX = {
+      jump: () => playTone(260, 'square', 0.18, 540),
+      coin: () => {
+        playTone(987, 'sine', 0.08);
+        setTimeout(() => playTone(1318, 'sine', 0.16), 70);
+      },
+      powerup: () => {
+        [330, 392, 659, 523, 587, 784].forEach((f, i) => {
+          setTimeout(() => playTone(f, 'triangle', 0.1), i * 65);
+        });
+      },
+      stomp: () => playTone(180, 'sawtooth', 0.14, 70),
+      bump: () => playTone(120, 'square', 0.09, 80),
+      hurt: () => playTone(320, 'sawtooth', 0.35, 90),
+      win: () => {
+        [523, 659, 784, 1046].forEach((f, i) => {
+          setTimeout(() => playTone(f, 'square', 0.18), i * 120);
+        });
+      }
+    };
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? '🔊' : '🔇';
+    });
+
+    // --- НАСТРОЙКИ CANVAS ---
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const TILE = 40;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // --- КАРТА УРОВНЯ ---
+    // # = земля, B = кирпич, ? = блок с монетой, M = блок с грибом,
+    // P = труба, C = монета в воздухе, E = враг, F = финишный флаг
+    const RAW_MAP = [
+      "                                                                                                    ",
+      "                                                                                                    ",
+      "                                                                                                    ",
+      "                                    ?B?                                              F              ",
+      "                                                                                    ###             ",
+      "                        C C C                                  ?M?                 #####            ",
+      "                       #######                 C C                                #######           ",
+      "             ?M?                              #####       B?B                    #########          ",
+      "                                 P                                      E       ###########         ",
+      "        ?   B?B?B      E        PP    E                 E      P      #####    #############        ",
+      "                      ###      PPP   ###               ###    PP              ###############       ",
+      "####################################   #########################   #################################",
+      "####################################   #########################   #################################"
+    ];
+
+    let tiles = [];
+    let coinsList = [];
+    let enemies = [];
+    let items = [];
+    let particles = [];
+    let flagX = 0;
+
+    let coins = 0;
+    let score = 0;
+    let lives = 3;
+    let gameRunning = false;
+    let cameraX = 0;
+
+    const player = {
+      x: 80,
+      y: 200,
+      w: 28,
+      h: 36,
+      vx: 0,
+      vy: 0,
+      onGround: false,
+      facing: 1,
+      big: false,
+      invuln: 0,
+      coyote: 0
+    };
+
+    function resetPlayerPos() {
+      player.x = 80;
+      player.y = 200;
+      player.vx = 0;
+      player.vy = 0;
+      player.big = false;
+      player.h = 36;
+      player.invuln = 60;
+      cameraX = 0;
+    }
+
+    function buildLevel() {
+      tiles = [];
+      coinsList = [];
+      enemies = [];
+      items = [];
+      particles = [];
+
+      for (let r = 0; r < RAW_MAP.length; r++) {
+        const row = RAW_MAP[r];
+        for (let c = 0; c < row.length; c++) {
+          const ch = row[c];
+          const x = c * TILE;
+          const y = r * TILE;
+
+          if (ch === '#' || ch === 'B' || ch === '?' || ch === 'M' || ch === 'P') {
+            tiles.push({
+              x, y, w: TILE, h: TILE,
+              type: ch,
+              used: false,
+              bumpY: 0
+            });
+          } else if (ch === 'C') {
+            coinsList.push({ x: x + 10, y: y + 8, w: 20, h: 24, collected: false, bob: c });
+          } else if (ch === 'E') {
+            enemies.push({ x, y: y + 6, w: 32, h: 34, vx: -1.4, vy: 0, alive: true, squashTimer: 0 });
+          } else if (ch === 'F') {
+            flagX = x + 16;
+          }
+        }
+      }
+    }
+
+    function startGame() {
+      coins = 0;
+      score = 0;
+      lives = 3;
+      updateHUD();
+      buildLevel();
+      resetPlayerPos();
+      document.getElementById('overlay').classList.remove('active');
+      gameRunning = true;
+    }
+
+    function updateHUD() {
+      document.getElementById('val-coins').textContent = coins;
+      document.getElementById('val-score').textContent = score;
+      document.getElementById('val-lives').textContent = lives;
+    }
+
+    // --- УПРАВЛЕНИЕ (Клавиатура + Сенсор) ---
+    const keys = { left: false, right: false, jump: false };
+    let jumpJustPressed = false;
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (!keys.jump) jumpJustPressed = true;
+        keys.jump = true;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+    });
+
+    function bindTouchButton(id, keyName) {
+      const el = document.getElementById(id);
+      const press = (e) => {
+        e.preventDefault();
+        if (keyName === 'jump' && !keys.jump) jumpJustPressed = true;
+        keys[keyName] = true;
+        el.classList.add('pressed');
+      };
+      const release = (e) => {
+        e.preventDefault();
+        keys[keyName] = false;
+        el.classList.remove('pressed');
+      };
+      el.addEventListener('touchstart', press, { passive: false });
+      el.addEventListener('touchend', release, { passive: false });
+      el.addEventListener('touchcancel', release, { passive: false });
+      el.addEventListener('mousedown', press);
+      el.addEventListener('mouseup', release);
+      el.addEventListener('mouseleave', release);
+    }
+
+    bindTouchButton('btn-left', 'left');
+    bindTouchButton('btn-right', 'right');
+    bindTouchButton('btn-jump', 'jump');
+
+    document.getElementById('btn-restart').addEventListener('click', startGame);
+
+    // --- ФИЗИКА И КОЛЛИЗИИ ---
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function spawnParticles(x, y, color, count = 6) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 6,
+          vy: -Math.random() * 6 - 2,
+          life: 28,
+          color
+        });
+      }
+    }
+
+    function hitBlockFromBelow(tile) {
+      tile.bumpY = -8;
+      if (tile.type === '?' && !tile.used) {
+        tile.used = true;
+        coins++;
+        score += 100;
+        SFX.coin();
+        spawnParticles(tile.x + 20, tile.y, '#ffd43b', 5);
+        updateHUD();
+      } else if (tile.type === 'M' && !tile.used) {
+        tile.used = true;
+        SFX.powerup();
+        items.push({
+          x: tile.x + 6,
+          y: tile.y - 28,
+          w: 28,
+          h: 28,
+          vx: 1.6,
+          vy: 0,
+          active: true
+        });
+      } else if (tile.type === 'B') {
+        if (player.big) {
+          SFX.stomp();
+          spawnParticles(tile.x + 20, tile.y + 20, '#c84c0c', 10);
+          tiles = tiles.filter(t => t !== tile);
+          score += 50;
+          updateHUD();
+        } else {
+          SFX.bump();
+        }
+      } else {
+        SFX.bump();
+      }
+    }
+
+    function hurtPlayer() {
+      if (player.invuln > 0) return;
+      if (player.big) {
+        player.big = false;
+        player.y += 14;
+        player.h = 36;
+        player.invuln = 90;
+        SFX.hurt();
+        return;
+      }
+      lives--;
+      updateHUD();
+      SFX.hurt();
+      if (lives <= 0) {
+        gameRunning = false;
+        overlayState = 'lose';
+        updateTexts();
+        document.getElementById('overlay').classList.add('active');
+      } else {
+        resetPlayerPos();
+      }
+    }
+
+    function update() {
+      if (!gameRunning) return;
+
+      // Движение игрока по X
+      const accel = 0.65;
+      const maxSpeed = 4.6;
+      const friction = 0.82;
+
+      if (keys.left) {
+        player.vx -= accel;
+        player.facing = -1;
+      }
+      if (keys.right) {
+        player.vx += accel;
+        player.facing = 1;
+      }
+      if (!keys.left && !keys.right) {
+        player.vx *= friction;
+        if (Math.abs(player.vx) < 0.1) player.vx = 0;
+      }
+      if (player.vx > maxSpeed) player.vx = maxSpeed;
+      if (player.vx < -maxSpeed) player.vx = -maxSpeed;
+
+      player.x += player.vx;
+      if (player.x < 0) {
+        player.x = 0;
+        player.vx = 0;
+      }
+
+      // Коллизии по X
+      for (const t of tiles) {
+        if (rectsOverlap(player, t)) {
+          if (player.vx > 0) player.x = t.x - player.w;
+          else if (player.vx < 0) player.x = t.x + t.w;
+          player.vx = 0;
+        }
+      }
+
+      // Койоти-тайм и прыжок
+      if (player.onGround) player.coyote = 7;
+      else if (player.coyote > 0) player.coyote--;
+
+      if (jumpJustPressed && player.coyote > 0) {
+        player.vy = -12.4;
+        player.onGround = false;
+        player.coyote = 0;
+        SFX.jump();
+      }
+      jumpJustPressed = false;
+
+      // Переменная высота прыжка при отпускании кнопки
+      if (!keys.jump && player.vy < -4.5) {
+        player.vy *= 0.85;
+      }
+
+      // Гравитация и движение по Y
+      player.vy += 0.58;
+      if (player.vy > 13) player.vy = 13;
+      player.y += player.vy;
+      player.onGround = false;
+
+      for (const t of tiles) {
+        if (rectsOverlap(player, t)) {
+          if (player.vy > 0) {
+            player.y = t.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (player.vy < 0) {
+            player.y = t.y + t.h;
+            player.vy = 0;
+            hitBlockFromBelow(t);
+          }
+        }
+      }
+
+      // Анимация отскока блоков
+      for (const t of tiles) {
+        if (t.bumpY < 0) t.bumpY += 1.5;
+        if (t.bumpY > 0) t.bumpY = 0;
+      }
+
+      // Падение в пропасть
+      if (player.y > RAW_MAP.length * TILE + 80) {
+        player.big = false;
+        player.h = 36;
+        hurtPlayer();
+      }
+
+      if (player.invuln > 0) player.invuln--;
+
+      // Сбор монет
+      for (const c of coinsList) {
+        if (!c.collected && rectsOverlap(player, c)) {
+          c.collected = true;
+          coins++;
+          score += 100;
+          SFX.coin();
+          spawnParticles(c.x + 10, c.y + 12, '#ffd43b', 4);
+          updateHUD();
+        }
+      }
+
+      // Грибы-усиления
+      for (const it of items) {
+        if (!it.active) continue;
+        it.x += it.vx;
+        for (const t of tiles) {
+          if (rectsOverlap(it, t)) {
+            if (it.vx > 0) it.x = t.x - it.w;
+            else it.x = t.x + t.w;
+            it.vx *= -1;
+          }
+        }
+        it.vy += 0.5;
+        it.y += it.vy;
+        for (const t of tiles) {
+          if (rectsOverlap(it, t) && it.vy > 0) {
+            it.y = t.y - it.h;
+            it.vy = 0;
+          }
+        }
+        if (rectsOverlap(player, it)) {
+          it.active = false;
+          score += 500;
+          SFX.powerup();
+          if (!player.big) {
+            player.big = true;
+            player.y -= 14;
+            player.h = 50;
+          }
+          updateHUD();
+        }
+      }
+
+      // Враги
+      for (const en of enemies) {
+        if (!en.alive) {
+          if (en.squashTimer > 0) en.squashTimer--;
+          continue;
+        }
+        en.x += en.vx;
+        for (const t of tiles) {
+          if (rectsOverlap(en, t)) {
+            if (en.vx > 0) en.x = t.x - en.w;
+            else en.x = t.x + t.w;
+            en.vx *= -1;
+          }
+        }
+        en.vy += 0.5;
+        en.y += en.vy;
+        for (const t of tiles) {
+          if (rectsOverlap(en, t) && en.vy > 0) {
+            en.y = t.y - en.h;
+            en.vy = 0;
+          }
+        }
+
+        if (rectsOverlap(player, en)) {
+          // Прыжок сверху на врага
+          if (player.vy > 0 && player.y + player.h - player.vy <= en.y + 14) {
+            en.alive = false;
+            en.squashTimer = 25;
+            player.vy = -8.5;
+            score += 200;
+            SFX.stomp();
+            updateHUD();
+          } else {
+            hurtPlayer();
+          }
+        }
+      }
+
+      // Частицы
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35;
+        p.life--;
+      }
+      particles = particles.filter(p => p.life > 0);
+
+      // Проверка финиша
+      if (player.x + player.w >= flagX) {
+        gameRunning = false;
+        score += 1000;
+        updateHUD();
+        SFX.win();
+        overlayState = 'win';
+        updateTexts();
+        document.getElementById('overlay').classList.add('active');
+      }
+
+      // Камера следит за героем
+      const targetCam = player.x - canvas.width * 0.35;
+      const maxCam = RAW_MAP[0].length * TILE - canvas.width;
+      cameraX = Math.max(0, Math.min(targetCam, maxCam));
+    }
+
+    // --- ОТРИСОВКА ---
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Масштабирование по высоте уровня
+      const levelHeight = RAW_MAP.length * TILE;
+      const offsetY = Math.max(0, canvas.height - levelHeight);
+
+      ctx.save();
+      ctx.translate(-cameraX, offsetY);
+
+      // Облака на фоне
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      for (let i = 0; i < 14; i++) {
+        const cx = i * 310 + 90;
+        const cy = 60 + (i % 3) * 35;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.arc(cx + 22, cy - 8, 26, 0, Math.PI * 2);
+        ctx.arc(cx + 46, cy, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Финишный флагшток и замок
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(flagX, 3 * TILE, 6, 8 * TILE);
+      ctx.fillStyle = '#e52521';
+      ctx.beginPath();
+      ctx.moveTo(flagX + 6, 3 * TILE + 6);
+      ctx.lineTo(flagX + 46, 3 * TILE + 22);
+      ctx.lineTo(flagX + 6, 3 * TILE + 38);
+      ctx.fill();
+
+      // Замок за флагом
+      const castleX = flagX + 110;
+      const castleY = 7 * TILE;
+      ctx.fillStyle = '#b85d19';
+      ctx.fillRect(castleX, castleY, 120, 4 * TILE);
+      ctx.fillStyle = '#111';
+      ctx.fillRect(castleX + 45, castleY + 95, 30, 65);
+
+      // Блоки уровня
+      for (const t of tiles) {
+        const dy = t.y + t.bumpY;
+        if (t.type === '#') {
+          ctx.fillStyle = '#c84c0c';
+          ctx.fillRect(t.x, dy, t.w, t.h);
+          ctx.fillStyle = '#40b835';
+          ctx.fillRect(t.x, dy, t.w, 8);
+          ctx.strokeStyle = '#6b2400';
+          ctx.strokeRect(t.x, dy, t.w, t.h);
+        } else if (t.type === 'B') {
+          ctx.fillStyle = '#b54510';
+          ctx.fillRect(t.x, dy, t.w, t.h);
+          ctx.strokeStyle = '#3d1504';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(t.x + 1, dy + 1, t.w - 2, t.h - 2);
+          ctx.beginPath();
+          ctx.moveTo(t.x, dy + 20);
+          ctx.lineTo(t.x + 40, dy + 20);
+          ctx.stroke();
+        } else if (t.type === '?' || t.type === 'M') {
+          ctx.fillStyle = t.used ? '#8c7a6b' : '#f7b500';
+          ctx.fillRect(t.x, dy, t.w, t.h);
+          ctx.strokeStyle = '#5c3c00';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(t.x + 1, dy + 1, t.w - 2, t.h - 2);
+          if (!t.used) {
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.fillText('?', t.x + 13, dy + 29);
+          }
+        } else if (t.type === 'P') {
+          ctx.fillStyle = '#24a824';
+          ctx.fillRect(t.x, dy, t.w, t.h);
+          ctx.strokeStyle = '#0d4f0d';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(t.x, dy, t.w, t.h);
+        }
+      }
+
+      // Монеты
+      const time = Date.now() * 0.006;
+      for (const c of coinsList) {
+        if (c.collected) continue;
+        const bobY = Math.sin(time + c.bob) * 3;
+        ctx.fillStyle = '#ffd43b';
+        ctx.beginPath();
+        ctx.ellipse(c.x + 10, c.y + 12 + bobY, 9, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#b8860b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Грибы
+      for (const it of items) {
+        if (!it.active) continue;
+        ctx.fillStyle = '#e52521';
+        ctx.beginPath();
+        ctx.arc(it.x + 14, it.y + 14, 14, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#ffe5b4';
+        ctx.fillRect(it.x + 6, it.y + 14, 16, 14);
+      }
+
+      // Враги
+      for (const en of enemies) {
+        if (!en.alive && en.squashTimer <= 0) continue;
+        if (!en.alive) {
+          ctx.fillStyle = '#7a3b10';
+          ctx.fillRect(en.x, en.y + 22, en.w, 12);
+          continue;
+        }
+        ctx.fillStyle = '#8b4513';
+        ctx.beginPath();
+        ctx.arc(en.x + 16, en.y + 14, 16, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#f3c69f';
+        ctx.fillRect(en.x + 6, en.y + 14, 20, 14);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(en.x + 4, en.y + 28, 10, 6);
+        ctx.fillRect(en.x + 18, en.y + 28, 10, 6);
+      }
+
+      // Игрок (мигает при неуязвимости)
+      if (player.invuln === 0 || Math.floor(player.invuln / 4) % 2 === 0) {
+        // Комбинезон и рубашка
+        ctx.fillStyle = '#e52521';
+        ctx.fillRect(player.x + 4, player.y + 12, player.w - 8, player.h - 18);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(player.x + 5, player.y + player.h * 0.55, player.w - 10, player.h * 0.35);
+        // Голова и кепка
+        ctx.fillStyle = '#ffcca3';
+        ctx.fillRect(player.x + 5, player.y + 4, player.w - 10, 13);
+        ctx.fillStyle = '#e52521';
+        ctx.fillRect(player.x + 3, player.y, player.w - 6, 6);
+        // Козырёк по направлению взгляда
+        if (player.facing === 1) {
+          ctx.fillRect(player.x + 14, player.y + 3, 14, 4);
+        } else {
+          ctx.fillRect(player.x, player.y + 3, 14, 4);
+        }
+      }
+
+      // Частицы
+      for (const p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 5, 5);
+      }
+
+      ctx.restore();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    buildLevel();
+    updateTexts();
+    document.getElementById('overlay').classList.add('active');
+    loop();
+  </script>
+</body>
+</html>
